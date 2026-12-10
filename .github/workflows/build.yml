@@ -54,7 +54,7 @@ jobs:
 
       - name: Version
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="1.0.0-build.${{ github.run_number }}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="$(cat VERSION)"; fi
           echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
 
       - name: Build release APK

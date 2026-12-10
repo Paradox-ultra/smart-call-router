@@ -18,6 +18,7 @@ import com.paradox.smartcallrouter.data.deviceintegrations.WatchControlRepositor
 import com.paradox.smartcallrouter.data.log.RoutingEventLogger
 import com.paradox.smartcallrouter.data.preferences.UserPreferencesRepository
 import com.paradox.smartcallrouter.domain.model.BtDevice
+import com.paradox.smartcallrouter.domain.model.BtNames
 import com.paradox.smartcallrouter.domain.model.DeviceRole
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,9 @@ class DeviceConnectionRepository(
     private val aclConnected = mutableSetOf<String>()
     private var started = false
     private var receiverRegistered = false
+
+    /** Every name Android may use for a device (system name and the user's rename), normalised -> address. */
+    @Volatile private var nameIndex: Map<String, String> = emptyMap()
 
     private val _devices = MutableStateFlow<List<BtDevice>>(emptyList())
     val devices: StateFlow<List<BtDevice>> = _devices
@@ -151,6 +155,9 @@ class DeviceConnectionRepository(
         val media = runCatching { a2dp?.connectedDevices.orEmpty().map { it.address.uppercase() }.toSet() }.getOrDefault(emptySet())
         val roles = prefs.roles.value
         val bonded = runCatching { a.bondedDevices.orEmpty().toList() }.getOrDefault(emptyList())
+        nameIndex = buildMap {
+            bonded.forEach { d -> namesOf(d).forEach { n -> putIfAbsent(BtNames.normalize(n), d.address.uppercase()) } }
+        }
         _devices.value = bonded.map { d ->
             val addr = d.address.uppercase()
             val name = safeName(d)
@@ -168,11 +175,16 @@ class DeviceConnectionRepository(
         }.sortedWith(compareByDescending<BtDevice> { it.aclConnected }.thenBy { it.name.lowercase() })
     }
 
-    /** Telecom (API 34+) names Bluetooth endpoints but doesn't give addresses; map back by name. */
-    fun addressForName(name: String): String? {
-        val list = _devices.value
-        return list.firstOrNull { it.name == name }?.address
-            ?: list.firstOrNull { it.name.equals(name, ignoreCase = true) }?.address
+    /**
+     * Telecom (API 34+) names Bluetooth endpoints without addresses, and it may use the device's own
+     * name ("Redmi Buds 5") rather than the user's rename ("Chinmay's Redmi Buds 5"). Match either.
+     */
+    fun addressForName(name: String): String? = BtNames.match(name, nameIndex)
+
+    /** System name and user alias of a device (either may be what Telecom shows). */
+    fun namesOf(d: BluetoothDevice): Set<String> = buildSet {
+        runCatching { d.name }.getOrNull()?.let { add(it) }
+        if (android.os.Build.VERSION.SDK_INT >= 30) runCatching { d.alias }.getOrNull()?.let { add(it) }
     }
 
     fun nameOf(device: BluetoothDevice): String = safeName(device)

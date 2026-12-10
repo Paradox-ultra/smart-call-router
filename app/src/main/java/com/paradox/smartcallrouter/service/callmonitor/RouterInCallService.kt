@@ -15,6 +15,7 @@ import androidx.annotation.RequiresApi
 import com.paradox.smartcallrouter.domain.model.CallPhase
 import com.paradox.smartcallrouter.domain.model.EndpointType
 import com.paradox.smartcallrouter.domain.model.RouteEndpoint
+import com.paradox.smartcallrouter.domain.model.BtNames
 import com.paradox.smartcallrouter.graph
 
 /**
@@ -104,7 +105,9 @@ class RouterInCallService : InCallService() {
     @Deprecated("Deprecated in API 34; still delivered and used for Bluetooth addresses")
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
         lastAudioState = audioState
-        pushRoute()
+        // On API 34+ the CallEndpoint callbacks are the source of truth. Pushing a route from this older
+        // callback too mixed two snapshots and briefly re-reported the watch after a confirmed switch.
+        if (Build.VERSION.SDK_INT < 34 || endpoints.isEmpty()) pushRoute()
     }
 
     @RequiresApi(34)
@@ -148,7 +151,8 @@ class RouterInCallService : InCallService() {
 
     /** Resolve a Bluetooth endpoint name to an address via the CallAudioState device list, then paired devices. */
     private fun addressFor(name: String): String? {
-        val fromAudio = lastAudioState?.supportedBluetoothDevices?.firstOrNull { g.devices.nameOf(it) == name }?.address
+        val fromAudio = lastAudioState?.supportedBluetoothDevices
+            ?.firstOrNull { d -> g.devices.namesOf(d).any { BtNames.normalize(it) == BtNames.normalize(name) } }?.address
         return (fromAudio ?: g.devices.addressForName(name))?.uppercase()
     }
 
