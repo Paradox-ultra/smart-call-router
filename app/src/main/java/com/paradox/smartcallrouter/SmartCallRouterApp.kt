@@ -11,6 +11,7 @@ import com.paradox.smartcallrouter.data.telecom.CallStateRepository
 import com.paradox.smartcallrouter.domain.model.DeviceRole
 import com.paradox.smartcallrouter.domain.model.EndpointType
 import com.paradox.smartcallrouter.domain.model.RouteEndpoint
+import com.paradox.smartcallrouter.domain.model.SwitchStatus
 import com.paradox.smartcallrouter.domain.routing.CallRoutingCoordinator
 import com.paradox.smartcallrouter.service.notification.CallNotifier
 import kotlinx.coroutines.CoroutineScope
@@ -74,7 +75,12 @@ class AppGraph(val context: Context) {
     init {
         devices.start()
         mainScope.launch {
-            coordinator.state.collect { notifier.update(it, prefs.settings.value, ::shortLabel) }
+            var lastStatus = SwitchStatus.NONE
+            coordinator.state.collect {
+                notifier.update(it, prefs.settings.value, ::shortLabel)
+                if (it.switchStatus == SwitchStatus.CONFIRMED && lastStatus != SwitchStatus.CONFIRMED) calls.service?.scheduleRecheck()
+                lastStatus = it.switchStatus
+            }
         }
     }
 }

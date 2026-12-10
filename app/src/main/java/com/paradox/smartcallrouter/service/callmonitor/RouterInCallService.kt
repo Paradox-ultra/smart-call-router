@@ -39,6 +39,7 @@ class RouterInCallService : InCallService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         g.calls.detach(this)
         g.coordinator.onCallPhase(CallPhase.ENDED, false)
         g.notifier.clear()
@@ -102,30 +103,78 @@ class RouterInCallService : InCallService() {
 
     // ------------------------------------------------------------------ audio endpoints
 
-    @Deprecated("Deprecated in API 34; still delivered and used for Bluetooth addresses")
+    private enum class Source { AUDIO_STATE, ENDPOINT }
+    private var lastSource = Source.AUDIO_STATE
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var lastRaw = ""
+
+    @Deprecated("Deprecated in API 34; still delivered, and on some builds the only report of a route change")
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
         lastAudioState = audioState
-        // On API 34+ the CallEndpoint callbacks are the source of truth. Pushing a route from this older
-        // callback too mixed two snapshots and briefly re-reported the watch after a confirmed switch.
-        if (Build.VERSION.SDK_INT < 34 || endpoints.isEmpty()) pushRoute()
+        lastSource = Source.AUDIO_STATE
+        raw("audio state: ${routeName(audioState.route)}" + (audioState.activeBluetoothDevice?.let { " (${g.devices.nameOf(it)})" } ?: ""))
+        pushRoute()
     }
 
     @RequiresApi(34)
     override fun onAvailableCallEndpointsChanged(availableEndpoints: List<CallEndpoint>) {
         endpoints = availableEndpoints
+        raw("endpoints: " + availableEndpoints.joinToString { it.endpointName.toString() })
         pushRoute()
     }
 
     @RequiresApi(34)
     override fun onCallEndpointChanged(callEndpoint: CallEndpoint) {
         currentEndpoint = callEndpoint
+        lastSource = Source.ENDPOINT
+        raw("endpoint: ${callEndpoint.endpointName}")
         pushRoute()
     }
 
+    /**
+     * Both callbacks describe the same Telecom state, but they can arrive in either order and some
+     * builds only send one of them for a change. The available list comes from CallEndpoints (API 34+);
+     * the current route comes from whichever callback arrived last.
+     */
     private fun pushRoute() {
-        val (current, available) = if (Build.VERSION.SDK_INT >= 34 && endpoints.isNotEmpty()) fromEndpoints() else fromAudioState()
+        val useEndpoints = Build.VERSION.SDK_INT >= 34 && endpoints.isNotEmpty()
+        val (epCurrent, available) = if (useEndpoints) fromEndpoints() else fromAudioState()
+        val current = if (useEndpoints && lastSource == Source.AUDIO_STATE) {
+            val (audioCurrent, _) = fromAudioState()
+            audioCurrent?.let { a -> available.firstOrNull { it.sameAs(a) } ?: a } ?: epCurrent
+        } else epCurrent
         g.coordinator.onRoute(current, available)
     }
+
+    /** Re-read the route from Telecom a little after a switch, in case the watch quietly took audio back. */
+    fun scheduleRecheck() {
+        handler.removeCallbacksAndMessages(RECHECK)
+        for (delay in longArrayOf(1_500, 4_000, 8_000)) {
+            handler.postAtTime({
+                @Suppress("DEPRECATION")
+                val st = callAudioState
+                if (st != null && calls.isNotEmpty()) {
+                    lastAudioState = st
+                    lastSource = Source.AUDIO_STATE
+                    pushRoute()
+                }
+            }, RECHECK, android.os.SystemClock.uptimeMillis() + delay)
+        }
+    }
+
+    private fun raw(line: String) {
+        if (line != lastRaw) { lastRaw = line; g.logger.log("[Android] $line") }
+    }
+
+    private fun routeName(r: Int): String = when (r) {
+        CallAudioState.ROUTE_EARPIECE -> "earpiece"
+        CallAudioState.ROUTE_SPEAKER -> "speaker"
+        CallAudioState.ROUTE_BLUETOOTH -> "bluetooth"
+        CallAudioState.ROUTE_WIRED_HEADSET -> "wired"
+        else -> "route $r"
+    }
+
+    private companion object { val RECHECK = Any() }
 
     @RequiresApi(34)
     private fun fromEndpoints(): Pair<RouteEndpoint?, List<RouteEndpoint>> {
