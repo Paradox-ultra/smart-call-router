@@ -231,9 +231,12 @@ class RouterInCallService : InCallService() {
     // ------------------------------------------------------------------ requests
 
     /** Ask Telecom to move call audio. [onResult] = accepted or not; the coordinator confirms by observation. */
-    fun requestRoute(target: RouteEndpoint, onResult: (Boolean, String?) -> Unit) {
+    fun requestRoute(target: RouteEndpoint, attempt: Int, onResult: (Boolean, String?) -> Unit) {
         runCatching {
-            if (Build.VERSION.SDK_INT >= 34 && endpoints.isNotEmpty()) {
+            // Alternate methods on retries: the newer CallEndpoint request on odd attempts, the older
+            // setAudioRoute/requestBluetoothAudio path on even ones (some builds handle them differently).
+            val useEndpointApi = attempt % 2 == 1
+            if (useEndpointApi && Build.VERSION.SDK_INT >= 34 && endpoints.isNotEmpty()) {
                 val ep = matchEndpoint(target)
                 if (ep != null) {
                     requestCallEndpointChange(ep, mainExecutor, object : OutcomeReceiver<Void, CallEndpointException> {

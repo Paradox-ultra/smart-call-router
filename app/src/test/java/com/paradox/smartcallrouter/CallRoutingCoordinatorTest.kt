@@ -25,12 +25,15 @@ import org.junit.Test
 class CallRoutingCoordinatorTest {
 
     /** Fake Android: records requests; optionally "obeys" them by reporting the new route. */
-    private class FakeTelecom(var obey: Boolean = true, var accept: Boolean = true) : RouteBridge {
+    private class FakeTelecom(var obey: Boolean = true, var accept: Boolean = true, var rejectFirst: Int = 0) : RouteBridge {
         val requests = mutableListOf<RouteEndpoint>()
+        val attempts = mutableListOf<Int>()
         var coordinator: CallRoutingCoordinator? = null
         var available: List<RouteEndpoint> = emptyList()
-        override fun request(target: RouteEndpoint, onResult: (Boolean, String?) -> Unit) {
+        override fun request(target: RouteEndpoint, attempt: Int, onResult: (Boolean, String?) -> Unit) {
             requests += target
+            attempts += attempt
+            if (rejectFirst > 0) { rejectFirst--; onResult(false, "timed out"); return }
             onResult(accept, if (accept) null else "rejected")
             if (accept && obey) coordinator?.onRoute(target, available)
         }
@@ -78,16 +81,34 @@ class CallRoutingCoordinatorTest {
         advanceTimeBy(CallRoutingCoordinator.DEBOUNCE_MS + 10)
         assertEquals(SwitchStatus.REQUESTED, c.state.value.switchStatus)
         advanceTimeBy(CallRoutingCoordinator.CONFIRM_TIMEOUT_MS)
+        assertTrue(c.state.value.switchStatus != SwitchStatus.CONFIRMED) // retrying, never "success"
+        advanceTimeBy(30_000)
         assertEquals(SwitchStatus.FAILED, c.state.value.switchStatus)
+        assertEquals(CallRoutingCoordinator.MAX_ATTEMPTS, t.requests.size)
     }
 
-    @Test fun rejectedRequest_reportsFailed() = runTest {
+    @Test fun rejectedRequest_retriesThenReportsFailed() = runTest {
         val t = FakeTelecom(accept = false); val c = setup(t)
         t.available = listOf(EARPIECE, BUDS)
         c.onCallPhase(CallPhase.RINGING, false); c.onCallPhase(CallPhase.ACTIVE, false)
         c.onRoute(EARPIECE, t.available)
         advanceTimeBy(400)
+        assertEquals(SwitchStatus.REQUESTED, c.state.value.switchStatus) // retrying, not yet a failure
+        advanceTimeBy(20_000)
+        assertEquals(CallRoutingCoordinator.MAX_ATTEMPTS, t.requests.size)
         assertEquals(SwitchStatus.FAILED, c.state.value.switchStatus)
+    }
+
+    // Field case (boAt watch on Galaxy F55): Android times out releasing the watch's audio, then succeeds.
+    @Test fun watchSlowToRelease_succeedsOnRetry_alternatingMethods() = runTest {
+        val t = FakeTelecom(rejectFirst = 2); val c = setup(t)
+        t.available = listOf(EARPIECE, SPEAKER, WATCH)
+        c.onCallPhase(CallPhase.RINGING, false); c.onCallPhase(CallPhase.ACTIVE, false)
+        c.onRoute(WATCH, t.available)
+        advanceTimeBy(20_000)
+        assertEquals(listOf(1, 2, 3), t.attempts)
+        assertEquals(SwitchStatus.CONFIRMED, c.state.value.switchStatus)
+        assertTrue(c.state.value.current!!.sameAs(EARPIECE))
     }
 
     @Test fun noisyEvents_areDebounced_intoOneRequest() = runTest {

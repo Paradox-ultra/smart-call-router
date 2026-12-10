@@ -54,9 +54,9 @@ class AppGraph(val context: Context) {
 
     val coordinator = CallRoutingCoordinator(
         scope = mainScope,
-        bridge = { target, onResult ->
+        bridge = { target, attempt, onResult ->
             val svc = calls.service
-            if (svc == null) onResult(false, "Smart Call Router is not attached to this call") else svc.requestRoute(target, onResult)
+            if (svc == null) onResult(false, "Smart Call Router is not attached to this call") else svc.requestRoute(target, attempt, onResult)
         },
         roleOf = ::roleOf,
         settings = { prefs.settings.value },

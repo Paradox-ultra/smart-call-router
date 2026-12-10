@@ -20,7 +20,8 @@ import kotlinx.coroutines.launch
 /** The only thing the coordinator needs from Android: "please move call audio here". */
 fun interface RouteBridge {
     /** [onResult] reports whether Android *accepted the request*. Success is only claimed once the route is observed. */
-    fun request(target: RouteEndpoint, onResult: (accepted: Boolean, error: String?) -> Unit)
+    /** [attempt] lets Android-side code vary the method on retries (1-based). */
+    fun request(target: RouteEndpoint, attempt: Int, onResult: (accepted: Boolean, error: String?) -> Unit)
 }
 
 /**
@@ -44,6 +45,8 @@ class CallRoutingCoordinator(
         const val RETRY_DELAY_MS = 800L
         const val GRACE_AFTER_CONNECT_MS = 2_500L
         const val MAX_SWITCHES_PER_CALL = 8
+        /** A Bluetooth headset can be slow to release audio; Android then times out the request. */
+        const val MAX_ATTEMPTS = 4
     }
 
     private data class Pending(val target: RouteEndpoint, val attempt: Int)
@@ -56,6 +59,7 @@ class CallRoutingCoordinator(
     private var graceUntil = 0L
     private var evalJob: Job? = null
     private var timeoutJob: Job? = null
+    private var retryJob: Job? = null
     private var queuedTrigger: Trigger? = null
     private var gaveUp = false
     private var lastLoggedReason = ""
@@ -135,7 +139,7 @@ class CallRoutingCoordinator(
     }
 
     fun reset() {
-        evalJob?.cancel(); timeoutJob?.cancel()
+        evalJob?.cancel(); timeoutJob?.cancel(); retryJob?.cancel()
         pending = null; switches = 0; gaveUp = false; queuedTrigger = null; lastLoggedReason = ""
         _state.value = LiveCallState(controlAvailable = true)
     }
@@ -212,12 +216,12 @@ class CallRoutingCoordinator(
         pending = p
         _state.update { it.copy(switchStatus = SwitchStatus.REQUESTED, switchTarget = target) }
         log("Requested ${CallRoutingPolicy.label(target)} (attempt $attempt).")
-        bridge.request(target) { accepted, error ->
+        bridge.request(target, attempt) { accepted, error ->
             if (!accepted && pending == p) {
                 pending = null
                 timeoutJob?.cancel()
-                _state.update { it.copy(switchStatus = SwitchStatus.FAILED) }
                 log("Android rejected the switch to ${CallRoutingPolicy.label(target)}${error?.let { ": $it" } ?: ""}.")
+                retryOrFail(target, attempt)
             }
         }
         timeoutJob?.cancel()
@@ -225,16 +229,31 @@ class CallRoutingCoordinator(
             delay(CONFIRM_TIMEOUT_MS)
             if (pending != p) return@launch
             pending = null
-            _state.update { it.copy(switchStatus = SwitchStatus.FAILED) }
             log("Not confirmed: Android did not move audio to ${CallRoutingPolicy.label(target)}.")
-            if (attempt == 1 && switches < MAX_SWITCHES_PER_CALL) {
-                delay(RETRY_DELAY_MS)
-                val st = _state.value
-                if (st.phase == CallPhase.ACTIVE || st.phase == CallPhase.DIALING) {
-                    val stillWanted = st.available.any { it.sameAs(target) } && !target.sameAs(st.current)
-                    if (stillWanted) request(target, attempt = 2)
-                }
-            }
+            retryOrFail(target, attempt)
+        }
+    }
+
+    private fun retryOrFail(target: RouteEndpoint, attempt: Int) {
+        if (attempt >= MAX_ATTEMPTS || switches >= MAX_SWITCHES_PER_CALL) {
+            val msg = if (target.isPhoneSide)
+                "Android couldn't take the audio back from the Bluetooth device after $attempt tries. " +
+                    "Use the call screen's audio button, or turn off \"Phone calls\" for the watch in Bluetooth settings."
+            else "Android couldn't move the call to ${CallRoutingPolicy.label(target)} after $attempt tries."
+            _state.update { it.copy(switchStatus = SwitchStatus.FAILED, lastDecision = msg) }
+            log(msg)
+            return
+        }
+        _state.update { it.copy(switchStatus = SwitchStatus.REQUESTED, switchTarget = target) }
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            delay(RETRY_DELAY_MS * attempt)
+            val st = _state.value
+            if (st.phase != CallPhase.ACTIVE && st.phase != CallPhase.DIALING) return@launch
+            if (pending != null) return@launch
+            val stillWanted = st.available.any { it.sameAs(target) } && !target.sameAs(st.current)
+            if (stillWanted) request(target, attempt + 1)
+            else _state.update { it.copy(switchStatus = if (target.sameAs(st.current)) SwitchStatus.CONFIRMED else SwitchStatus.NONE) }
         }
     }
 
