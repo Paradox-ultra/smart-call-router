@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- handset -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M38,34c2,-2 5,-2 7,0l5,6c1.5,2 1.4,4.6 -0.4,6.3l-3,2.8c2.6,5.4 6.8,9.7 12.2,12.4l2.9,-3c1.7,-1.8 4.4,-1.9 6.3,-0.4l6,4.9c2.1,1.7 2.3,4.9 0.3,6.9l-3.4,3.4c-3.3,3.3 -8.4,4 -12.4,1.6C47.6,69.4 38.6,60.4 33.1,48.5c-1.9,-4.1 -1.2,-9 2,-12.2z" />
+    <!-- route dots -->
+    <path android:fillColor="#FFFFFF" android:pathData="M70,30m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M80,44m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+</vector>

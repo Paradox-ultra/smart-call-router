@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Call Router — earbuds first, watch never</title>
+<meta name="description" content="Open-source Android app: answer calls from your smartwatch, talk through your earbuds. Earbuds first, phone fallback, watch never.">
+<style>
+  :root{
+    --bg:#f6f5f1; --ink:#16181d; --muted:#5d6270; --line:#e2e0d8; --card:#fffefb;
+    --accent:#2f5bea; --ok:#1e8e5a; --warn:#b7791f; --bad:#c0392b;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#101114; --ink:#eceae4; --muted:#9a9ea9; --line:#25272d; --card:#16181c; --accent:#8fa8ff; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--accent)}
+  .wrap{max-width:980px;margin:0 auto;padding:0 22px}
+  header{padding:72px 0 40px}
+  .eyebrow{font:600 13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  h1{font-size:clamp(38px,6vw,64px);line-height:1.04;letter-spacing:-.025em;margin:16px 0 18px;font-weight:750}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:20px;color:var(--muted);max-width:640px;margin:0}
+  .cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:13px 20px;border-radius:999px;font-weight:600;text-decoration:none;border:1.5px solid var(--ink);color:var(--ink)}
+  .btn.primary{background:var(--ink);color:var(--bg)}
+  .btn:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+  section{padding:44px 0;border-top:1px solid var(--line)}
+  h2{font-size:28px;letter-spacing:-.015em;margin:0 0 18px}
+  .lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .lane{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+  .lane b{display:block;font-size:19px}
+  .tag{display:inline-block;margin-top:10px;font:600 12px/1 ui-monospace,monospace;padding:6px 10px;border-radius:999px}
+  .t-ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+  .t-mid{color:var(--muted);background:color-mix(in srgb,var(--muted) 14%,transparent)}
+  .t-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:16px}
+  th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+  tr:last-child td{border-bottom:0}
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;counter-reset:s}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;counter-increment:s}
+  .step::before{content:counter(s);display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;margin-bottom:8px}
+  .note{border-left:4px solid var(--warn);background:var(--card);padding:16px 18px;border-radius:0 14px 14px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  ul{padding-left:20px;margin:0}
+  footer{padding:36px 0 60px;color:var(--muted);font-size:15px;border-top:1px solid var(--line)}
+  @media (max-width:760px){ .lanes,.flow,.grid2{grid-template-columns:1fr} header{padding-top:48px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Open source · Android 12+ · MIT</div>
+    <h1>Answer on your watch.<br><em>Talk through your earbuds.</em></h1>
+    <p class="lede">Smart Call Router keeps phone-call audio on your earbuds, falls back to the phone, and never leaves it on your smartwatch's tiny speaker. Your watch stays a handy Answer button.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/Paradox-ultra/smart-call-router/releases/latest">Download APK</a>
+      <a class="btn" href="https://github.com/Paradox-ultra/smart-call-router">Source on GitHub</a>
+    </div>
+  </header>
+
+  <section aria-labelledby="p">
+    <h2 id="p">One rule, three devices</h2>
+    <div class="lanes">
+      <div class="lane"><b>Earbuds</b>Microphone and speaker whenever they're connected for calls.<br><span class="tag t-ok">Call audio priority</span></div>
+      <div class="lane"><b>Phone</b>Earpiece (or loudspeaker) when earbuds aren't available.<br><span class="tag t-mid">Fallback</span></div>
+      <div class="lane"><b>Watch</b>Answer and reject. Never the call's mic or speaker.<br><span class="tag t-warn">Control only</span></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="m">
+    <h2 id="m">What happens on each call</h2>
+    <table>
+      <thead><tr><th>Connected</th><th>Answer from</th><th>Mic + speaker</th></tr></thead>
+      <tbody>
+        <tr><td>Phone + Watch + Earbuds</td><td>Earbuds or Watch</td><td><b>Earbuds</b></td></tr>
+        <tr><td>Phone + Watch</td><td>Watch or Phone</td><td><b>Phone</b></td></tr>
+        <tr><td>Phone + Earbuds</td><td>Earbuds or Phone</td><td><b>Earbuds</b></td></tr>
+        <tr><td>Phone only</td><td>Phone</td><td><b>Phone</b></td></tr>
+        <tr><td>Earbuds die mid-call</td><td>—</td><td>Phone, never the watch</td></tr>
+        <tr><td>Earbuds come back</td><td>—</td><td>Back to earbuds (or one tap)</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="s">
+    <h2 id="s">Set up in a minute</h2>
+    <div class="flow">
+      <div class="step"><b>Install</b><br>Get the APK from Releases.</div>
+      <div class="step"><b>Allow</b><br>Nearby devices and notifications.</div>
+      <div class="step"><b>Tag</b><br>Mark your earbuds and your watch.</div>
+      <div class="step"><b>Link watch</b><br>Confirm Android's companion sheet. Done.</div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h">
+    <h2 id="h">How it works, honestly</h2>
+    <div class="grid2">
+      <div>
+        <p>Android 12+ lets a <b>watch companion app</b> manage ongoing calls once you link the watch through the system's Companion Device Manager. Android then attaches the app to every call, and it can switch the call-audio endpoint using public Telecom APIs.</p>
+        <p>No root, no accessibility tricks, and your phone app stays your dialer.</p>
+      </div>
+      <div class="note">
+        <b>The one catch.</b> Bluetooth-calling watches answer as hands-free headsets, and Android briefly gives audio to whichever headset answered. Smart Call Router moves it to your earbuds or phone within about a second, and only says "done" once Android confirms it.
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="pr">
+    <h2 id="pr">Private by design</h2>
+    <ul>
+      <li>No internet permission, account, ads or analytics.</li>
+      <li>Never records or touches call audio content.</li>
+      <li>Caller numbers and names are never logged or shown.</li>
+      <li>Emergency calls are never touched.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="d">
+    <h2 id="d">Documentation</h2>
+    <ul>
+      <li><a href="https://github.com/Paradox-ultra/smart-call-router/blob/main/docs/FEASIBILITY.md">Feasibility report</a>: what Android allows, verdict per behaviour</li>
+      <li><a href="https://github.com/Paradox-ultra/smart-call-router/blob/main/docs/DESIGN.md">Design</a>: architecture, UX, permission matrix</li>
+      <li><a href="https://github.com/Paradox-ultra/smart-call-router/blob/main/docs/TESTING.md">Testing</a>: unit tests and physical-device checklist</li>
+      <li><a href="https://github.com/Paradox-ultra/smart-call-router/blob/main/docs/LIMITATIONS.md">Known limitations</a></li>
+      <li><a href="https://github.com/Paradox-ultra/smart-call-router/blob/main/docs/RELEASE_CHECKLIST.md">Release checklist</a></li>
+    </ul>
+  </section>
+
+  <footer>Smart Call Router is an independent open-source project, not affiliated with any phone, watch or earbuds maker. MIT licensed.</footer>
+</div>
+</body>
+</html>

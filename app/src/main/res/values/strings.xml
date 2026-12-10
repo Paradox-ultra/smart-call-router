@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name is generated from Gradle (-PappName=...) so the product name stays configurable. -->
+    <string name="channel_call_routing">Call routing status</string>
+    <string name="channel_call_routing_desc">Shows where call audio is going during calls. Never shows caller details.</string>
+</resources>
